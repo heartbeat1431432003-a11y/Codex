@@ -23,6 +23,7 @@ class MainActivity : AppCompatActivity() {
                     startActivity(intent)
                 } else {
                     startService(Intent(this@MainActivity, OverlayService::class.java))
+                    packageManager.getLaunchIntentForPackage("com.miniclip.carrom")?.let { startActivity(it) }
                     Toast.makeText(
                         this@MainActivity,
                         "Codex Overlay Started",
