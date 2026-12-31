@@ -16,6 +16,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import kotlin.math.acos
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -55,8 +56,12 @@ class OverlayService : Service() {
 
         guideView = CarromGuideView(this)
 
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
         toggleButton = Button(this).apply {
-            text = "UNLOCKED (DRAG)"
+            text = "UNLOCKED"
             textSize = 11f
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
@@ -64,11 +69,32 @@ class OverlayService : Service() {
                 cornerRadius = 40f
                 setStroke(2, Color.argb(200, 0, 255, 160))
             }
-            setPadding(28, 12, 28, 12)
+            setPadding(24, 10, 24, 10)
             setOnClickListener { toggleLockMode() }
         }
 
-        val buttonParams = FrameLayout.LayoutParams(
+        val exitButton = Button(this).apply {
+            text = "EXIT"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.argb(210, 180, 30, 30))
+                cornerRadius = 40f
+            }
+            setPadding(24, 10, 24, 10)
+            setOnClickListener { stopSelf() }
+        }
+
+        buttonRow.addView(toggleButton)
+        buttonRow.addView(
+            exitButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 12 }
+        )
+
+        val rowParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
@@ -79,7 +105,7 @@ class OverlayService : Service() {
 
         rootContainer = FrameLayout(this).apply {
             addView(guideView)
-            addView(toggleButton, buttonParams)
+            addView(buttonRow, rowParams)
         }
 
         windowManager?.addView(rootContainer, params)
@@ -92,11 +118,11 @@ class OverlayService : Service() {
         isLocked = !isLocked
         if (isLocked) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            toggleButton?.text = "LOCKED (PLAY)"
+            toggleButton?.text = "LOCKED"
             guideView?.setLocked(true)
         } else {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            toggleButton?.text = "UNLOCKED (DRAG)"
+            toggleButton?.text = "UNLOCKED"
             guideView?.setLocked(false)
         }
         windowManager?.updateViewLayout(container, params)
@@ -111,7 +137,6 @@ class OverlayService : Service() {
     }
 
     private class CarromGuideView(context: Service) : View(context) {
-        // 0 = Striker, 1 = Coin, 2 = Pocket
         private var strikerX = 540f
         private var strikerY = 1650f
         private var coinX = 540f
@@ -122,21 +147,21 @@ class OverlayService : Service() {
         private var locked = false
 
         private val coinRadius = 34f
-        private val maxCutAngleDeg = 65f // இதை விட கூடினா MISS (RED)
+        private val maxCutAngleDeg = 65f
 
-        private val hitLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val hitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(240, 0, 255, 160)
             strokeWidth = 7f
             style = Paint.Style.STROKE
         }
 
-        private val missLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val missPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(240, 255, 70, 70)
             strokeWidth = 7f
             style = Paint.Style.STROKE
         }
 
-        private val aimLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val aimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(230, 255, 220, 0)
             strokeWidth = 6f
             style = Paint.Style.STROKE
@@ -172,43 +197,31 @@ class OverlayService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
 
-            // Coin -> Pocket vector
             val cpX = pocketX - coinX
             val cpY = pocketY - coinY
             val cpLen = sqrt(cpX * cpX + cpY * cpY).coerceAtLeast(1f)
             val cpUx = cpX / cpLen
             val cpUy = cpY / cpLen
 
-            // Ghost spot behind coin
             val ghostX = coinX - cpUx * (coinRadius * 2f)
             val ghostY = coinY - cpUy * (coinRadius * 2f)
 
-            // Striker -> Ghost vector
             val sgX = ghostX - strikerX
             val sgY = ghostY - strikerY
             val sgLen = sqrt(sgX * sgX + sgY * sgY).coerceAtLeast(1f)
             val sgUx = sgX / sgLen
             val sgUy = sgY / sgLen
 
-            // Dot product -> angle between shot direction and pocket direction
             val dot = (cpUx * sgUx + cpUy * sgUy).coerceIn(-1f, 1f)
             val angleDeg = Math.toDegrees(acos(dot.toDouble())).toFloat()
-            val isLikelyHit = angleDeg <= maxCutAngleDeg
+            val isHit = angleDeg <= maxCutAngleDeg
 
-            // Coin -> Pocket line (HIT = Green, MISS = Red)
-            canvas.drawLine(
-                coinX, coinY, pocketX, pocketY,
-                if (isLikelyHit) hitLinePaint else missLinePaint
-            )
-
-            // Striker -> Ghost line
-            canvas.drawLine(strikerX, strikerY, ghostX, ghostY, aimLinePaint)
+            canvas.drawLine(coinX, coinY, pocketX, pocketY, if (isHit) hitPaint else missPaint)
+            canvas.drawLine(strikerX, strikerY, ghostX, ghostY, aimPaint)
             canvas.drawCircle(ghostX, ghostY, coinRadius, ghostPaint)
 
-            // Status text
-            statusPaint.color = if (isLikelyHit) Color.rgb(0, 255, 160) else Color.rgb(255, 80, 80)
-            val statusText = if (isLikelyHit) "VELUM (LINE OK)" else "VELADHA (SHARP ANGLE)"
-            canvas.drawText(statusText, 36f, 165f, statusPaint)
+            statusPaint.color = if (isHit) Color.rgb(0, 255, 160) else Color.rgb(255, 80, 80)
+            canvas.drawText(if (isHit) "VELUM" else "VELADHA", 36f, 165f, statusPaint)
 
             if (!locked) {
                 canvas.drawCircle(strikerX, strikerY, 22f, handlePaint)
@@ -223,15 +236,14 @@ class OverlayService : Service() {
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (locked) return false
-
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    val dStriker = hypot(event.x - strikerX, event.y - strikerY)
-                    val dCoin = hypot(event.x - coinX, event.y - coinY)
-                    val dPocket = hypot(event.x - pocketX, event.y - pocketY)
+                    val dS = hypot(event.x - strikerX, event.y - strikerY)
+                    val dC = hypot(event.x - coinX, event.y - coinY)
+                    val dP = hypot(event.x - pocketX, event.y - pocketY)
                     activeHandle = when {
-                        dStriker <= dCoin && dStriker <= dPocket -> 0
-                        dCoin <= dPocket -> 1
+                        dS <= dC && dS <= dP -> 0
+                        dC <= dP -> 1
                         else -> 2
                     }
                     return true
