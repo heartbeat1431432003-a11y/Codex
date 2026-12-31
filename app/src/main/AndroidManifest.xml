@@ -20,4 +20,7 @@
             android:name=".OverlayService"
             android:exported="false" />
     </application>
+    <queries>
+    <package android:name="com.miniclip.carrom" />
+</queries>
 </manifest>
