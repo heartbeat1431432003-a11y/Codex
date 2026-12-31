@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
@@ -22,9 +23,15 @@ class MainActivity : AppCompatActivity() {
                     startActivity(intent)
                 } else {
                     startService(Intent(this@MainActivity, OverlayService::class.java))
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Codex Overlay Started",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
         setContentView(button)
     }
 }
+
