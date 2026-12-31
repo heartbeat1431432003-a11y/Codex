@@ -39,9 +39,9 @@ class OverlayService : Service() {
             y = 300
         }
 
-        overlayView = View(this).apply {
-            setBackgroundColor(Color.argb(90, 0, 255, 160))
-        }
+                overlayView = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+                }
 
         windowManager?.addView(overlayView, params)
     }
